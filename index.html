@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>KWANGHEE MEALS | JUST EAT IT</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: #ffffff;
+            color: #000000;
+            overflow-x: hidden;
+        }
+        .nike-title {
+            font-weight: 900;
+            letter-spacing: -0.05em;
+            text-transform: uppercase;
+            line-height: 0.85;
+            font-style: italic;
+        }
+        /* 9pt(12px) ~ 11pt(14.5px) 가독성 가이드라인 */
+        .text-detail { font-size: 12px; } 
+        .text-menu { font-size: 14.5px; line-height: 1.4; }
+        
+        .calendar-day {
+            aspect-ratio: 1/1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            font-weight: 700;
+            font-size: 13px;
+            border-radius: 12px;
+        }
+        .calendar-day:hover { background-color: #f3f4f6; }
+        .calendar-day.active { background-color: #000; color: #fff; border-radius: 50%; }
+        .calendar-day.today { border: 2px solid #000; }
+        
+        .modal-overlay {
+            transition: opacity 0.3s ease;
+            display: none;
+            background-color: rgba(0,0,0,0.85);
+            backdrop-filter: blur(8px);
+        }
+        .modal-content {
+            transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+            transform: translateY(100%);
+        }
+        .modal-overlay.show { display: flex; opacity: 1; }
+        .modal-overlay.show .modal-content { transform: translateY(0); }
+
+        .btn-interact:active { transform: scale(0.96); }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        
+        .origin-table th, .origin-table td {
+            border-bottom: 1px solid #eee;
+            padding: 10px 0;
+            text-align: left;
+        }
+    </style>
+</head>
+<body class="flex flex-col min-h-screen">
+
+    <nav class="sticky top-0 z-50 bg-white/90 backdrop-blur-md px-6 py-4 flex justify-between items-center border-b-2 border-black">
+        <div onclick="resetToToday()" class="text-xl font-black tracking-tighter cursor-pointer btn-interact">KWANGHEE.</div>
+        <div class="flex gap-2">
+            <button onclick="toggleCalendar()" id="cal-toggle-btn" class="text-[10px] font-bold border-2 border-black px-4 py-1.5 rounded-full hover:bg-black hover:text-white transition-all btn-interact uppercase">달력 이동</button>
+        </div>
+    </nav>
+
+    <main class="flex-grow px-6 py-8 max-w-md mx-auto w-full">
+        <header class="mb-10">
+            <p class="text-[11px] font-black text-gray-400 uppercase tracking-[0.2em] mb-2" id="selected-date-str">날짜 로드 중...</p>
+            <h1 class="nike-title text-5xl">KWANGHEE<br>MIDDLE MEAL</h1>
+            <div class="h-1.5 w-16 bg-black mt-4"></div>
+        </header>
+
+        <section id="calendar-widget" class="hidden mb-10 p-6 bg-white rounded-[2rem] border-4 border-black shadow-[12px_12px_0px_0px_rgba(0,0,0,1)]">
+            <div class="flex justify-between items-center mb-6">
+                <button onclick="changeMonth(-1)" class="p-2 font-black text-xl">←</button>
+                <span id="calendar-month-year" class="font-black text-sm uppercase tracking-tighter"></span>
+                <button onclick="changeMonth(1)" class="p-2 font-black text-xl">→</button>
+            </div>
+            <div class="grid grid-cols-7 gap-1 mb-4 text-center text-[10px] font-black text-gray-400 uppercase">
+                <div>SUN</div><div>MON</div><div>TUE</div><div>WED</div><div>THU</div><div>FRI</div><div>SAT</div>
+            </div>
+            <div id="calendar-days" class="grid grid-cols-7 gap-1"></div>
+        </section>
+
+        <section id="meal-content">
+            <div id="loading-state" class="py-20 text-center">
+                <div class="inline-block h-10 w-10 animate-spin rounded-full border-4 border-solid border-black border-r-transparent"></div>
+                <p class="mt-4 text-[10px] font-black uppercase tracking-widest text-gray-400">LOADING DATA...</p>
+            </div>
+
+            <div id="meal-card" class="hidden">
+                <div class="flex justify-between items-end mb-6 border-b-4 border-black pb-4">
+                    <h2 class="text-2xl font-black italic tracking-tighter uppercase">오늘의 식단</h2>
+                    <div class="text-right">
+                        <p class="text-[9px] font-black text-gray-400 uppercase">Total Performance</p>
+                        <p id="kcal-info" class="text-lg font-black italic">0.0 KCAL</p>
+                    </div>
+                </div>
+
+                <div class="space-y-3" id="meal-list-container"></div>
+
+                <div class="mt-10 p-6 bg-red-50 border-2 border-red-500 rounded-[2rem]">
+                    <div class="flex items-center gap-2 mb-3">
+                        <span class="text-red-500">⚠️</span>
+                        <p class="text-[10px] font-black text-red-500 uppercase tracking-widest">ALLERGY WARNING</p>
+                    </div>
+                    <p class="text-[11px] leading-relaxed font-bold text-red-900">
+                        식재료 원산지 및 영양 표시제에 따른 정보를 반드시 확인하세요. 특정 식품에 알레르기가 있는 학생은 메뉴 상세 보기에서 포함 내역을 체크하십시오.
+                    </p>
+                </div>
+
+                <div class="mt-12 pt-10">
+                    <h3 class="text-[11px] font-black uppercase tracking-[0.2em] mb-6 text-black">MEAL FEEDBACK</h3>
+                    <div class="flex gap-3">
+                        <button onclick="rateMeal('ELITE')" class="flex-1 py-5 bg-white border-2 border-black rounded-2xl hover:bg-black hover:text-white transition-all btn-interact flex flex-col items-center gap-1">
+                            <span class="text-2xl">🔥</span>
+                            <span class="text-[9px] font-bold uppercase">Elite</span>
+                        </button>
+                        <button onclick="rateMeal('GOOD')" class="flex-1 py-5 bg-white border-2 border-black rounded-2xl hover:bg-black hover:text-white transition-all btn-interact flex flex-col items-center gap-1">
+                            <span class="text-2xl">👍</span>
+                            <span class="text-[9px] font-bold uppercase">Good</span>
+                        </button>
+                        <button onclick="rateMeal('BASE')" class="flex-1 py-5 bg-white border-2 border-black rounded-2xl hover:bg-black hover:text-white transition-all btn-interact flex flex-col items-center gap-1">
+                            <span class="text-2xl">😐</span>
+                            <span class="text-[9px] font-bold uppercase">Base</span>
+                        </button>
+                    </div>
+                    <p id="rate-feedback" class="text-[10px] text-center text-black mt-6 hidden uppercase font-black italic animate-bounce">FEEDBACK LOGGED. JUST EAT IT.</p>
+                </div>
+            </div>
+
+            <div id="error-msg" class="hidden text-center py-20 bg-gray-50 rounded-[2.5rem] border-4 border-dashed border-gray-200">
+                <p class="text-lg font-black uppercase italic leading-tight">NO MEAL DATA</p>
+                <p class="text-[10px] text-gray-400 mt-3 uppercase tracking-tighter">주말 혹은 휴교일입니다.</p>
+            </div>
+        </section>
+    </main>
+
+    <div id="detail-modal" class="modal-overlay fixed inset-0 z-[100] flex items-end" onclick="closeModal()">
+        <div class="modal-content w-full bg-white rounded-t-[3rem] p-8 max-h-[95vh] overflow-y-auto no-scrollbar shadow-2xl" onclick="event.stopPropagation()">
+            <div class="w-12 h-1.5 bg-black rounded-full mx-auto mb-8 opacity-20"></div>
+            
+            <!-- Photo / Visual Area -->
+            <div id="modal-photo-area" class="w-full aspect-[4/3] bg-gray-50 rounded-[2.5rem] mb-8 overflow-hidden border-2 border-gray-100 flex items-center justify-center relative">
+                <img id="meal-photo" src="" alt="Meal Photo" class="hidden w-full h-full object-cover">
+                <div id="photo-placeholder" class="text-center">
+                    <span id="modal-emoji" class="text-7xl block mb-4">🍱</span>
+                    <p class="text-[10px] font-black uppercase text-gray-300 tracking-tighter">Kwanghee Middle Gallery Style</p>
+                </div>
+                <div class="absolute top-4 left-4 bg-black text-white text-[9px] font-black px-3 py-1 rounded-full uppercase italic">Live Content</div>
+            </div>
+            
+            <h2 id="modal-title" class="nike-title text-4xl mb-2 leading-none italic uppercase">Menu Name</h2>
+            <div class="flex justify-between items-center mb-10 pb-6 border-b border-gray-100">
+                <p id="modal-kcal-detail" class="text-gray-400 text-[11px] font-bold uppercase tracking-widest">Energy Info</p>
+                <p class="text-[10px] font-black bg-black text-white px-3 py-1 rounded italic uppercase">Certified</p>
+            </div>
+            
+            <div class="space-y-10">
+                <section>
+                    <h3 class="text-[11px] font-black text-black uppercase tracking-[0.2em] mb-4 flex items-center gap-2">
+                        <span class="w-3 h-3 bg-black"></span> 식재료 원산지 표시
+                    </h3>
+                    <div class="bg-gray-50 p-6 rounded-3xl border border-gray-100">
+                        <table class="w-full origin-table">
+                            <thead>
+                                <tr>
+                                    <th class="text-[10px] font-black text-gray-400 uppercase">식재료</th>
+                                    <th class="text-[10px] font-black text-gray-400 uppercase">원산지 정보</th>
+                                </tr>
+                            </thead>
+                            <tbody id="modal-origin-list" class="text-detail font-bold text-gray-800">
+                                <!-- Dynamic Rows -->
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+                
+                <section>
+                    <h3 class="text-[11px] font-black text-black uppercase tracking-[0.2em] mb-4 flex items-center gap-2">
+                        <span class="w-3 h-3 bg-black"></span> 알레르기 유발 성분
+                    </h3>
+                    <div id="modal-allergy" class="flex flex-wrap gap-2"></div>
+                </section>
+            </div>
+            
+            <button onclick="closeModal()" class="w-full mt-12 py-5 bg-black text-white rounded-2xl font-black tracking-[0.2em] text-xs btn-interact uppercase shadow-lg shadow-gray-200">CLOSE DETAILS</button>
+        </div>
+    </div>
+
+    <script>
+        const ATPT_CODE = "B10"; // 서울특별시 교육청
+        const SCHUL_CODE = "7134126"; // 광희중학교
+        let currentDate = new Date();
+        let selectedDate = new Date();
+        let currentKcal = "0.0 KCAL";
+        let originRawData = [];
+
+        const allergyMap = {
+            1: "난류", 2: "우유", 3: "메밀", 4: "땅콩", 5: "대두", 6: "밀", 7: "고등어", 
+            8: "게", 9: "새우", 10: "돼지고기", 11: "복숭아", 12: "토마토", 13: "아황산류", 
+            14: "호두", 15: "닭고기", 16: "쇠고기", 17: "오징어", 18: "조개류", 19: "잣"
+        };
+
+        window.onload = () => {
+            initApp();
+        };
+
+        function initApp() {
+            updateDateDisplay();
+            renderCalendar();
+            fetchMeal(selectedDate);
+        }
+
+        // 로고 클릭 시 초기화
+        function resetToToday() {
+            currentDate = new Date();
+            selectedDate = new Date();
+            const widget = document.getElementById('calendar-widget');
+            widget.classList.add('hidden');
+            document.getElementById('cal-toggle-btn').innerText = '달력 이동';
+            initApp();
+        }
+
+        async function fetchMeal(date) {
+            const dateStr = formatDate(date);
+            const url = `https://open.neis.go.kr/hub/mealServiceDietInfo?Type=json&ATPT_OFCDC_SC_CODE=${ATPT_CODE}&SD_SCHUL_CODE=${SCHUL_CODE}&MLSV_YMD=${dateStr}`;
+            
+            const el = elements();
+            el.mealCard.classList.add('hidden');
+            el.errorMsg.classList.add('hidden');
+            el.loadingState.classList.remove('hidden');
+
+            try {
+                const response = await fetch(url);
+                const data = await response.json();
+                el.loadingState.classList.add('hidden');
+
+                if (data.mealServiceDietInfo) {
+                    const row = data.mealServiceDietInfo[1].row[0];
+                    currentKcal = row.CAL_INFO;
+                    originRawData = row.ORGR_INFO ? row.ORGR_INFO.split('<br/>') : [];
+                    renderMealUI(row.DDISH_NM, row.CAL_INFO);
+                } else {
+                    el.errorMsg.classList.remove('hidden');
+                }
+            } catch (error) {
+                el.loadingState.classList.add('hidden');
+                el.errorMsg.classList.remove('hidden');
+            }
+        }
+
+        function renderMealUI(dishHtml, kcal) {
+            const el = elements();
+            el.mealCard.classList.remove('hidden');
+            el.kcalDisplay.innerText = kcal;
+
+            const dishes = dishHtml.split('<br/>').map(item => {
+                const cleanName = item.replace(/\([0-9.]+\)/g, '').trim();
+                const allergyCodesMatch = item.match(/\(([^)]+)\)/);
+                const allergyCodes = allergyCodesMatch ? allergyCodesMatch[1].split('.') : [];
+                return { name: cleanName, allergies: allergyCodes.filter(c => c !== "") };
+            });
+
+            el.mealList.innerHTML = dishes.map(dish => `
+                <div onclick="openDetail('${dish.name}', '${dish.allergies.join(',')}')" 
+                     class="group flex justify-between items-center py-6 px-8 bg-white border-2 border-gray-100 rounded-[1.5rem] hover:border-black transition-all cursor-pointer btn-interact">
+                    <div class="flex items-center gap-5">
+                        <span class="text-3xl">${getFoodEmoji(dish.name)}</span>
+                        <div>
+                            <p class="text-menu font-black tracking-tighter uppercase italic">${dish.name}</p>
+                            <p class="text-[9px] text-gray-300 mt-1 uppercase font-bold tracking-[0.1em]">Details & Nutrition</p>
+                        </div>
+                    </div>
+                    <div class="text-gray-200 group-hover:text-black transform group-hover:translate-x-2 transition-all">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="4" d="M17 8l4 4m0 0l-4 4m4-4H3"></path></svg>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function renderCalendar() {
+            const year = currentDate.getFullYear();
+            const month = currentDate.getMonth();
+            const el = elements();
+            
+            const monthLabel = new Intl.DateTimeFormat('ko-KR', { month: 'long', year: 'numeric' }).format(currentDate);
+            el.calendarMY.innerText = monthLabel.toUpperCase();
+
+            const firstDay = new Date(year, month, 1).getDay();
+            const lastDate = new Date(year, month + 1, 0).getDate();
+            const today = new Date();
+            
+            let daysHtml = '';
+            for (let i = 0; i < firstDay; i++) daysHtml += '<div></div>';
+            for (let i = 1; i <= lastDate; i++) {
+                const isSelected = selectedDate.getDate() === i && selectedDate.getMonth() === month && selectedDate.getFullYear() === year;
+                const isToday = today.getDate() === i && today.getMonth() === month && today.getFullYear() === year;
+                daysHtml += `<div onclick="selectDate(${i})" class="calendar-day ${isSelected ? 'active' : ''} ${isToday ? 'today' : ''}">${i}</div>`;
+            }
+            el.calendarDays.innerHTML = daysHtml;
+        }
+
+        function selectDate(day) {
+            selectedDate = new Date(currentDate.getFullYear(), currentDate.getMonth(), day);
+            renderCalendar();
+            updateDateDisplay();
+            fetchMeal(selectedDate);
+        }
+
+        function changeMonth(diff) {
+            currentDate.setMonth(currentDate.getMonth() + diff);
+            renderCalendar();
+        }
+
+        function toggleCalendar() {
+            const widget = document.getElementById('calendar-widget');
+            const btn = document.getElementById('cal-toggle-btn');
+            const wasOpen = !widget.classList.contains('hidden');
+            
+            widget.classList.toggle('hidden');
+            btn.innerText = widget.classList.contains('hidden') ? '달력 이동' : '달력 닫기';
+
+            // 달력 닫을 때 데이터 초기화 (오늘로 리셋)
+            if (wasOpen) {
+                resetToToday();
+            }
+        }
+
+        function openDetail(name, allergiesStr) {
+            const allergies = allergiesStr ? allergiesStr.split(',') : [];
+            const el = elements();
+            
+            el.modalTitle.innerText = name;
+            el.modalEmoji.innerText = getFoodEmoji(name);
+            document.getElementById('modal-kcal-detail').innerText = `총 칼로리: ${currentKcal}`;
+
+            // 원산지 파싱 로직
+            const originList = document.getElementById('modal-origin-list');
+            const filteredOrigins = originRawData.filter(o => {
+                const ingredient = o.split(':')[0]?.trim();
+                return name.includes(ingredient) || ingredient?.includes(name);
+            });
+
+            if (filteredOrigins.length > 0) {
+                originList.innerHTML = filteredOrigins.map(o => {
+                    const [ing, loc] = o.split(':');
+                    return `<tr><td class="italic">${ing.trim()}</td><td class="font-black text-black">${loc.trim()}</td></tr>`;
+                }).join('');
+            } else {
+                originList.innerHTML = `<tr><td colspan="2" class="text-gray-300 py-4 italic">상세 원산지 정보 없음 (공통 식재료 참고)</td></tr>`;
+            }
+
+            // 알레르기 뱃지
+            el.modalAllergy.innerHTML = allergies.length > 0 
+                ? allergies.map(a => `<span class="px-4 py-2 bg-black text-white text-[10px] font-black rounded-full uppercase italic">${allergyMap[a] || a}</span>`).join('')
+                : `<span class="text-[10px] font-bold text-gray-300 italic">No Allergen Warning</span>`;
+
+            el.modal.style.display = 'flex';
+            setTimeout(() => el.modal.classList.add('show'), 10);
+            document.body.style.overflow = 'hidden';
+        }
+
+        function closeModal() {
+            const el = elements();
+            el.modal.classList.remove('show');
+            setTimeout(() => {
+                el.modal.style.display = 'none';
+                document.body.style.overflow = 'auto';
+            }, 400);
+        }
+
+        function elements() {
+            return {
+                calendarDays: document.getElementById('calendar-days'),
+                calendarMY: document.getElementById('calendar-month-year'),
+                mealCard: document.getElementById('meal-card'),
+                loadingState: document.getElementById('loading-state'),
+                errorMsg: document.getElementById('error-msg'),
+                mealList: document.getElementById('meal-list-container'),
+                kcalDisplay: document.getElementById('kcal-info'),
+                dateStr: document.getElementById('selected-date-str'),
+                modal: document.getElementById('detail-modal'),
+                modalTitle: document.getElementById('modal-title'),
+                modalAllergy: document.getElementById('modal-allergy'),
+                modalEmoji: document.getElementById('modal-emoji')
+            };
+        }
+
+        function formatDate(date) {
+            const y = date.getFullYear();
+            const m = String(date.getMonth() + 1).padStart(2, '0');
+            const d = String(date.getDate()).padStart(2, '0');
+            return `${y}${m}${d}`;
+        }
+
+        function updateDateDisplay() {
+            const options = { weekday: 'long', month: 'long', day: 'numeric' };
+            const formatted = selectedDate.toLocaleDateString('ko-KR', options);
+            document.getElementById('selected-date-str').innerText = `${selectedDate.getFullYear()} / ${formatted.toUpperCase()}`;
+        }
+
+        function getFoodEmoji(name) {
+            if (name.includes('밥')) return '🍚';
+            if (name.includes('국') || name.includes('찌개') || name.includes('탕')) return '🥣';
+            if (name.includes('김치') || name.includes('깍두기')) return '🥬';
+            if (name.includes('고기') || name.includes('볶음') || name.includes('불고기') || name.includes('찜')) return '🍖';
+            if (name.includes('튀김') || name.includes('까스') || name.includes('치킨')) return '🍤';
+            if (name.includes('면') || name.includes('국수') || name.includes('파스타')) return '🍝';
+            if (name.includes('나물') || name.includes('무침') || name.includes('샐러드')) return '🥗';
+            if (name.includes('빵') || name.includes('케이크')) return '🍞';
+            if (name.includes('우유') || name.includes('요구르트') || name.includes('주스')) return '🥛';
+            if (name.includes('과일') || name.includes('사과') || name.includes('포도')) return '🍎';
+            return '🍴';
+        }
+
+        function rateMeal(type) {
+            const feedback = document.getElementById('rate-feedback');
+            feedback.innerText = `${type} PERFORMANCE LOGGED.`;
+            feedback.classList.remove('hidden');
+            setTimeout(() => feedback.classList.add('hidden'), 3000);
+        }
+    </script>
+</body>
+</html>
